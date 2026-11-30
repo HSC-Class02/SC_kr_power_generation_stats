@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>국내 총 발전량 및 전원별 발전 비중 대시보드</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: #f3f5f8;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      color: #1f2937;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      background: #ffffff;
+      border-radius: 10px;
+      padding: 36px 40px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 700;
+    }
+    .subtitle {
+      margin: 0 0 24px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid #e5e7eb;
+      color: #6b7280;
+      font-size: 14px;
+    }
+    h2 {
+      margin: 28px 0 14px;
+      font-size: 20px;
+      font-weight: 700;
+      color: #111827;
+    }
+    .chart-box {
+      position: relative;
+      height: 360px;
+      padding: 16px;
+      border: 1px solid #e5e7eb;
+      border-radius: 8px;
+      background: #fff;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin: 16px 0 20px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      padding: 9px 16px;
+      border: 1px solid #d1d5db;
+      background: #f9fafb;
+      color: #374151;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #1d6fa5;
+      border-color: #1d6fa5;
+      color: #ffffff;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      border-radius: 6px;
+      border: 1px solid #e5e7eb;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    thead th {
+      background: #1d6fa5;
+      color: #ffffff;
+      text-align: left;
+      padding: 12px 14px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    tbody td {
+      padding: 11px 14px;
+      border-top: 1px solid #e5e7eb;
+      white-space: nowrap;
+    }
+    tbody tr:nth-child(even) {
+      background: #f9fafb;
+    }
+    .note {
+      margin-top: 14px;
+      font-size: 12.5px;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>⚡ 국내 총 발전량 및 전원별 발전 비중 대시보드</h1>
+    <p class="subtitle">한국전력공사 전력통계속보 기준으로 국내 총 발전량(GWh)과 전원별 발전 비중(%) 추이를 시각화합니다.</p>
+
+    <h2>주요 지표 트렌드 (Figures)</h2>
+    <div class="tabs" id="chartTabs">
+      <button class="tab-btn active" data-mode="total">국내 총 발전량 (GWh)</button>
+      <button class="tab-btn" data-mode="share">전원별 발전 비중 (%)</button>
+    </div>
+    <div class="chart-box">
+      <canvas id="powerChart"></canvas>
+    </div>
+
+    <h2>전원별 발전량 및 비중 통계 테이블</h2>
+    <div class="tabs" id="tableTabs">
+      <button class="tab-btn active" data-view="yearly">연간 추이 (Yearly)</button>
+      <button class="tab-btn" data-view="latest">전원별 상세 비중 (Share %)</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead id="tableHead"></thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+    <p class="note">※ 출처: 한국전력공사 전력통계속보 (실제 보유한 월간·연간 속보 수치로 배열 값을 교체하여 바로 업데이트할 수 있습니다.)</p>
+  </div>
+
+  <script>
+    const powerData = [
+      { period: "2020", total: 552180, nuclear: 160152, coal: 206500, lng: 145600, renewable: 39928 },
+      { period: "2021", total: 576800, nuclear: 158015, coal: 204200, lng: 168400, renewable: 46185 },
+      { period: "2022", total: 594400, nuclear: 176100, coal: 198300, lng: 164500, renewable: 55500 },
+      { period: "2023", total: 588500, nuclear: 180500, coal: 191200, lng: 157400, renewable: 59400 },
+      { period: "2024", total: 595600, nuclear: 188800, coal: 176400, lng: 165900, renewable: 64500 }
+    ];
+
+    const pct = (val, total) => ((val / total) * 100).toFixed(1) + "%";
+    const fmt = (num) => num.toLocaleString("ko-KR");
+
+    let chartInstance = null;
+
+    function renderChart(mode) {
+      const ctx = document.getElementById("powerChart").getContext("2d");
+      if (chartInstance) chartInstance.destroy();
+
+      const labels = powerData.map(d => d.period);
+
+      if (mode === "total") {
+        chartInstance = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [{
+              label: "국내 총 발전량 (GWh)",
+              data: powerData.map(d => d.total),
+              borderColor: "#1d6fa5",
+              backgroundColor: "rgba(29, 111, 165, 0.14)",
+              borderWidth: 2.5,
+              fill: true,
+              tension: 0.25,
+              pointRadius: 4
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: "top" } }
+          }
+        });
+      } else {
+        chartInstance = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "원자력 (%)",
+                data: powerData.map(d => ((d.nuclear / d.total) * 100).toFixed(1)),
+                backgroundColor: "#2563eb"
+              },
+              {
+                label: "석탄 (%)",
+                data: powerData.map(d => ((d.coal / d.total) * 100).toFixed(1)),
+                backgroundColor: "#4b5563"
+              },
+              {
+                label: "LNG/가스 (%)",
+                data: powerData.map(d => ((d.lng / d.total) * 100).toFixed(1)),
+                backgroundColor: "#0ea5e9"
+              },
+              {
+                label: "신재생·기타 (%)",
+                data: powerData.map(d => ((d.renewable / d.total) * 100).toFixed(1)),
+                backgroundColor: "#10b981"
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+              x: { stacked: true },
+              y: { stacked: true, max: 100 }
+            },
+            plugins: { legend: { position: "top" } }
+          }
+        });
+      }
+    }
+
+    function renderTable(view) {
+      const thead = document.getElementById("tableHead");
+      const tbody = document.getElementById("tableBody");
+
+      if (view === "yearly") {
+        thead.innerHTML = `
+          <tr>
+            <th>구분</th>
+            <th>총 발전량 (GWh)</th>
+            <th>원자력 (GWh)</th>
+            <th>석탄 (GWh)</th>
+            <th>LNG/가스 (GWh)</th>
+            <th>신재생·기타 (GWh)</th>
+          </tr>
+        `;
+        tbody.innerHTML = powerData.map(d => `
+          <tr>
+            <td>${d.period}</td>
+            <td>${fmt(d.total)}</td>
+            <td>${fmt(d.nuclear)}</td>
+            <td>${fmt(d.coal)}</td>
+            <td>${fmt(d.lng)}</td>
+            <td>${fmt(d.renewable)}</td>
+          </tr>
+        `).join("");
+      } else {
+        thead.innerHTML = `
+          <tr>
+            <th>구분</th>
+            <th>총 발전량 (GWh)</th>
+            <th>원자력 비중</th>
+            <th>석탄 비중</th>
+            <th>LNG/가스 비중</th>
+            <th>신재생·기타 비중</th>
+          </tr>
+        `;
+        tbody.innerHTML = powerData.map(d => `
+          <tr>
+            <td>${d.period}</td>
+            <td>${fmt(d.total)}</td>
+            <td>${pct(d.nuclear, d.total)}</td>
+            <td>${pct(d.coal, d.total)}</td>
+            <td>${pct(d.lng, d.total)}</td>
+            <td>${pct(d.renewable, d.total)}</td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    document.querySelectorAll("#chartTabs .tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#chartTabs .tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderChart(btn.dataset.mode);
+      });
+    });
+
+    document.querySelectorAll("#tableTabs .tab-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#tableTabs .tab-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        renderTable(btn.dataset.view);
+      });
+    });
+
+    renderChart("total");
+    renderTable("yearly");
+  </script>
+</body>
+</html>
